@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doc RAG Workbench — 智能文档知识库工作台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧：知识库文档管理栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">R</div>
+        <div>
+          <h1>Doc RAG Workbench</h1>
+          <p>FastAPI · pgvector · Arq</p>
+        </div>
+      </div>
+
+      <!-- 上传拖拽区 -->
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <input id="file-input" type="file" accept=".pdf,.txt,.md" hidden />
+        <div class="dropzone-icon">↑</div>
+        <div class="dropzone-title">拖拽文件到此处，或点击上传</div>
+        <div class="dropzone-sub">支持 PDF / TXT / MD，后台自动切块与向量化</div>
+      </div>
+      <div id="upload-toast" class="upload-toast hidden"></div>
+
+      <!-- 文档列表区 -->
+      <div class="doc-section-header">
+        <span>知识库文档</span>
+        <button id="refresh-docs-btn" class="icon-btn" title="刷新文档列表">↻ 刷新</button>
+      </div>
+
+      <div class="scope-all-wrap">
+        <button id="scope-all-btn" class="doc-item scope-all active">
+          <div class="doc-item-main">
+            <span class="doc-name">全部已完成文档</span>
+            <span id="total-docs-badge" class="doc-meta">0 篇</span>
+          </div>
+        </button>
+      </div>
+
+      <div id="doc-list" class="doc-list">
+        <div class="empty-hint">正在加载文档列表...</div>
+      </div>
+    </aside>
+
+    <!-- 右侧：检索与问答主工作区 -->
+    <main class="workspace">
+      <header class="topbar">
+        <div class="mode-tabs" role="tablist">
+          <button id="tab-search" class="mode-tab active" data-mode="search">
+            语义检索 (Search)
+          </button>
+          <button id="tab-ask" class="mode-tab" data-mode="ask">
+            智能问答 (Ask AI)
+          </button>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="scope-pill">
+            范围：<strong id="current-scope-label">全部文档</strong>
+          </div>
+          <label class="topk-control">
+            Top-K
+            <select id="topk-select">
+              <option value="3">3</option>
+              <option value="5" selected>5</option>
+              <option value="8">8</option>
+            </select>
+          </label>
+          <a href="/docs" target="_blank" class="swagger-link">API 文档 ↗</a>
+        </div>
+      </header>
+
+      <!-- 结果与对话展示区 -->
+      <section id="results-panel" class="results-panel">
+        <div class="welcome-card">
+          <div class="welcome-badge">RAG 工作台已就绪</div>
+          <h2>向你的文档知识库提问或做语义检索</h2>
+          <p>
+            <strong>语义检索</strong>：直接调用 <code>pgvector</code> 1536 维向量余弦相似度召回最相关段落（无需 API Key）。<br />
+            <strong>智能问答</strong>：在向量召回基础上，调用大模型生成带 <code>[1]</code> <code>[2]</code> 页码引用的回答。
+          </p>
+          <div class="sample-queries">
+            <button class="sample-chip" data-q="FastAPI 和 Arq Worker 分别负责什么工作？">
+              FastAPI 和 Arq Worker 分别负责什么工作？
+            </button>
+            <button class="sample-chip" data-q="文档是如何解析和切块的？">
+              文档是如何解析和切块的？
+            </button>
+            <button class="sample-chip" data-q="总结一下这篇文档的核心观点">
+              总结一下这篇文档的核心观点
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 底部输入区 -->
+      <footer class="composer-wrap">
+        <form id="query-form" class="composer">
+          <textarea
+            id="query-input"
+            rows="1"
+            placeholder="输入你想检索的关键词或问题（Enter 发送，Shift+Enter 换行）..."
+          ></textarea>
+          <button id="submit-btn" type="submit" class="submit-btn">
+            <span id="submit-btn-text">检索</span>
+          </button>
+        </form>
+      </footer>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
