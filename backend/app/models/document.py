@@ -1,12 +1,10 @@
 ﻿from datetime import datetime
 from enum import Enum
 from typing import Any
-
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
 from app.core.db import Base
 
 

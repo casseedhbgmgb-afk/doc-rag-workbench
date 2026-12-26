@@ -14,7 +14,7 @@
         <div class="brand-icon">R</div>
         <div>
           <h1>Doc RAG Workbench</h1>
-          <p>FastAPI · pgvector · Arq</p>
+          <p>FastAPI · pgvector · Arq · Agent</p>
         </div>
       </div>
 
@@ -57,18 +57,29 @@
           <button id="tab-ask" class="mode-tab" data-mode="ask">
             智能问答 (Ask AI)
           </button>
+          <button id="tab-agent" class="mode-tab mode-tab-agent" data-mode="agent">
+            ✦ Agent 深度研究
+          </button>
         </div>
 
         <div class="topbar-controls">
           <div class="scope-pill">
             范围：<strong id="current-scope-label">全部文档</strong>
           </div>
-          <label class="topk-control">
+          <label id="topk-wrap" class="topk-control">
             Top-K
             <select id="topk-select">
               <option value="3">3</option>
               <option value="5" selected>5</option>
               <option value="8">8</option>
+            </select>
+          </label>
+          <label id="steps-wrap" class="topk-control hidden">
+            最大步数
+            <select id="max-steps-select">
+              <option value="4">4 步</option>
+              <option value="6" selected>6 步</option>
+              <option value="8">8 步</option>
             </select>
           </label>
           <a href="/docs" target="_blank" class="swagger-link">API 文档 ↗</a>
@@ -82,17 +93,18 @@
           <h2>向你的文档知识库提问或做语义检索</h2>
           <p>
             <strong>语义检索</strong>：直接调用 <code>pgvector</code> 1536 维向量余弦相似度召回最相关段落（无需 API Key）。<br />
-            <strong>智能问答</strong>：在向量召回基础上，调用大模型生成带 <code>[1]</code> <code>[2]</code> 页码引用的回答。
+            <strong>智能问答</strong>：在向量召回基础上，调用大模型生成带 <code>[1]</code> <code>[2]</code> 页码引用的回答。<br />
+            <strong>✦ Agent 深度研究</strong>：自主规划调用 <code>list_documents</code>、<code>search_chunks</code>、<code>read_page</code>，实时展示每一步推理与工具轨迹。
           </p>
           <div class="sample-queries">
             <button class="sample-chip" data-q="FastAPI 和 Arq Worker 分别负责什么工作？">
               FastAPI 和 Arq Worker 分别负责什么工作？
             </button>
+            <button class="sample-chip sample-chip-agent" data-mode="agent" data-q="请先列出当前知识库里有哪些已完成文档，再对比一下不同文档分别讲了什么核心内容">
+              ✦ [Agent 演示] 盘点并对比知识库全部文档核心内容
+            </button>
             <button class="sample-chip" data-q="文档是如何解析和切块的？">
               文档是如何解析和切块的？
-            </button>
-            <button class="sample-chip" data-q="总结一下这篇文档的核心观点">
-              总结一下这篇文档的核心观点
             </button>
           </div>
         </div>

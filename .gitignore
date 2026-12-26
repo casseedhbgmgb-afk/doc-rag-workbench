@@ -6,3 +6,4 @@
 .pytest_cache/
 .ruff_cache/
 backend/data/
+backend/practice/

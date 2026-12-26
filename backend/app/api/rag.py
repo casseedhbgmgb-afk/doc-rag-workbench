@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.services.agent import run_rag_agent
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.services.rag import generate_rag_answer
@@ -34,6 +34,22 @@ class SearchResponse(BaseModel):
     total: int
     results: list[CitationItem]
 
+
+class AgentRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+    max_steps: int = Field(default=6, ge=1, le=10)
+
+class AgentStepItem(BaseModel):
+    step: int
+    tool_name: str
+    tool_args: dict
+    result_preview: str
+
+class AgentResponse(BaseModel):
+    question: str
+    answer: str
+    model: str
+    steps: list[AgentStepItem]
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, description="用户提问")
@@ -113,4 +129,39 @@ async def ask_documents(
         answer=answer,
         model=model_name,
         citations=citations,
+    )
+
+@router.post("/agent", response_model=AgentResponse)
+async def agent_research(
+    payload: AgentRequest,
+    db: AsyncSession = Depends(get_db),
+) -> AgentResponse:
+    try:
+        result = await run_rag_agent(db=db, question=payload.question, max_steps=payload.max_steps)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM request failed: {exc}",
+        ) from exc
+    step_items = []
+    for s in result.steps:
+        step_items.append(
+            AgentStepItem(
+                step=s.step,
+                tool_name=s.tool_name,
+                tool_args=s.tool_args,
+                result_preview=s.result_preview,
+            )
+        )
+
+    return AgentResponse(
+        question=payload.question,
+        answer=result.answer,
+        model=result.model,
+        steps=step_items,
     )

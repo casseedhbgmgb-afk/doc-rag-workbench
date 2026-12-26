@@ -1,5 +1,5 @@
 const state = {
-  mode: "search", // "search" | "ask"
+  mode: "search", // "search" | "ask" | "agent"
   selectedDocId: null,
   selectedDocName: "全部文档",
   documents: [],
@@ -16,8 +16,12 @@ const els = {
   docList: document.getElementById("doc-list"),
   tabSearch: document.getElementById("tab-search"),
   tabAsk: document.getElementById("tab-ask"),
+  tabAgent: document.getElementById("tab-agent"),
   currentScopeLabel: document.getElementById("current-scope-label"),
+  topkWrap: document.getElementById("topk-wrap"),
   topkSelect: document.getElementById("topk-select"),
+  stepsWrap: document.getElementById("steps-wrap"),
+  maxStepsSelect: document.getElementById("max-steps-select"),
   resultsPanel: document.getElementById("results-panel"),
   queryForm: document.getElementById("query-form"),
   queryInput: document.getElementById("query-input"),
@@ -34,8 +38,10 @@ function escapeHtml(text) {
     .replaceAll("'", "&#39;");
 }
 
-function formatAnswerWithCitations(answer) {
-  return escapeHtml(answer).replace(/\[(\d+)\]/g, '<span class="cite-inline">[$1]</span>');
+function formatAnswerHtml(answer) {
+  return escapeHtml(answer)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[(\d+)\]/g, '<span class="cite-inline">[$1]</span>');
 }
 
 function showUploadToast(message, isError = false) {
@@ -52,11 +58,22 @@ function setMode(mode) {
   state.mode = mode;
   els.tabSearch.classList.toggle("active", mode === "search");
   els.tabAsk.classList.toggle("active", mode === "ask");
-  els.submitBtnText.textContent = mode === "search" ? "检索" : "提问";
-  els.queryInput.placeholder =
-    mode === "search"
-      ? "输入你想检索的关键词或问题（Enter 发送，Shift+Enter 换行）..."
-      : "向文档库提问，大模型将基于召回片段生成带引用回答...";
+  els.tabAgent.classList.toggle("active", mode === "agent");
+
+  const isAgent = mode === "agent";
+  els.topkWrap.classList.toggle("hidden", isAgent);
+  els.stepsWrap.classList.toggle("hidden", !isAgent);
+
+  if (mode === "search") {
+    els.submitBtnText.textContent = "检索";
+    els.queryInput.placeholder = "输入你想检索的关键词或问题（Enter 发送，Shift+Enter 换行）...";
+  } else if (mode === "ask") {
+    els.submitBtnText.textContent = "提问";
+    els.queryInput.placeholder = "向文档库提问，大模型将基于召回片段生成带引用回答...";
+  } else {
+    els.submitBtnText.textContent = "开始研究";
+    els.queryInput.placeholder = "输入复杂研究问题，Agent 将自主决定查目录、搜索、翻页精读并汇总...";
+  }
 }
 
 function selectScope(docId, docName) {
@@ -240,6 +257,44 @@ function renderCitationsHtml(citations) {
   `;
 }
 
+function renderAgentStepsHtml(steps) {
+  if (!steps || !steps.length) {
+    return `
+      <div class="agent-trace-panel">
+        <div class="agent-trace-summary">
+          <span>✦ 推理轨迹：本次回答无需调用知识库工具（0 步）</span>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <details class="agent-trace-panel" open>
+      <summary class="agent-trace-summary">
+        <span>✦ Agent 推理与工具调用轨迹（共调用 ${steps.length} 次工具）</span>
+        <span class="trace-toggle-hint">点击折叠 / 展开</span>
+      </summary>
+      <div class="trace-timeline">
+        ${steps
+          .map((s) => {
+            const argsJson = JSON.stringify(s.tool_args ?? {});
+            return `
+              <div class="trace-step-card">
+                <div class="trace-step-top">
+                  <span class="step-pill">Step ${s.step}</span>
+                  <span class="tool-name-pill">${escapeHtml(s.tool_name)}</span>
+                  <code class="tool-args-code">${escapeHtml(argsJson)}</code>
+                </div>
+                <div class="tool-preview">${escapeHtml(s.result_preview)}</div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    </details>
+  `;
+}
+
 function clearWelcomeIfPresent() {
   const welcome = els.resultsPanel.querySelector(".welcome-card");
   if (welcome) welcome.remove();
@@ -251,13 +306,20 @@ async function runQuery(text) {
 
   clearWelcomeIfPresent();
 
+  const loadingText =
+    state.mode === "search"
+      ? "正在执行向量语义检索..."
+      : state.mode === "ask"
+        ? "正在检索文档并生成回答..."
+        : '<span class="thinking-status"><span class="thinking-dot"></span>Agent 正在自主规划并多步调用工具研究文档...</span>';
+
   const turn = document.createElement("div");
   turn.className = "turn-card";
   turn.innerHTML = `
     <div class="user-bubble">${escapeHtml(cleaned)}</div>
     <div class="result-box">
       <div class="result-header">
-        <span>${state.mode === "search" ? "正在执行向量语义检索..." : "正在检索文档并生成回答..."}</span>
+        <span>${loadingText}</span>
         <span>范围：${escapeHtml(state.selectedDocName)}</span>
       </div>
     </div>
@@ -267,13 +329,23 @@ async function runQuery(text) {
 
   els.submitBtn.disabled = true;
   const topK = Number(els.topkSelect.value) || 5;
+  const maxSteps = Number(els.maxStepsSelect.value) || 6;
 
   try {
-    const endpoint = state.mode === "search" ? "/api/rag/search" : "/api/rag/ask";
-    const body =
-      state.mode === "search"
-        ? { query: cleaned, top_k: topK, document_id: state.selectedDocId }
-        : { question: cleaned, top_k: topK, document_id: state.selectedDocId };
+    let endpoint = "/api/rag/search";
+    let body = { query: cleaned, top_k: topK, document_id: state.selectedDocId };
+
+    if (state.mode === "ask") {
+      endpoint = "/api/rag/ask";
+      body = { question: cleaned, top_k: topK, document_id: state.selectedDocId };
+    } else if (state.mode === "agent") {
+      endpoint = "/api/rag/agent";
+      const scopedQuestion =
+        state.selectedDocId !== null
+          ? `${cleaned}\n（提示：用户当前选中了文档 ID=${state.selectedDocId}《${state.selectedDocName}》，请优先重点查阅该文档）`
+          : cleaned;
+      body = { question: scopedQuestion, max_steps: maxSteps };
+    }
 
     const res = await fetch(endpoint, {
       method: "POST",
@@ -295,15 +367,24 @@ async function runQuery(text) {
         </div>
         ${renderCitationsHtml(data.results)}
       `;
-    } else {
+    } else if (state.mode === "ask") {
       box.innerHTML = `
         <div class="result-header">
           <span>AI 问答结果 · 模型：<code>${escapeHtml(data.model)}</code></span>
           <span>引用 ${data.citations.length} 个分块</span>
         </div>
-        <div class="answer-text">${formatAnswerWithCitations(data.answer)}</div>
+        <div class="answer-text">${formatAnswerHtml(data.answer)}</div>
         <div class="citations-title">参考原文证据</div>
         ${renderCitationsHtml(data.citations)}
+      `;
+    } else {
+      box.innerHTML = `
+        <div class="result-header">
+          <span>✦ Agent 深度研究报告 · 模型：<code>${escapeHtml(data.model)}</code></span>
+          <span>共执行 ${data.steps.length} 次工具调用</span>
+        </div>
+        ${renderAgentStepsHtml(data.steps)}
+        <div class="answer-text">${formatAnswerHtml(data.answer)}</div>
       `;
     }
   } catch (err) {
@@ -318,6 +399,7 @@ async function runQuery(text) {
 // 事件绑定
 els.tabSearch.addEventListener("click", () => setMode("search"));
 els.tabAsk.addEventListener("click", () => setMode("ask"));
+els.tabAgent.addEventListener("click", () => setMode("agent"));
 els.refreshDocsBtn.addEventListener("click", fetchDocuments);
 els.scopeAllBtn.addEventListener("click", () => selectScope(null, "全部文档"));
 
@@ -354,6 +436,9 @@ els.dropzone.addEventListener("drop", (e) => {
 els.resultsPanel.addEventListener("click", (e) => {
   const chip = e.target.closest(".sample-chip");
   if (chip) {
+    if (chip.dataset.mode) {
+      setMode(chip.dataset.mode);
+    }
     els.queryInput.value = chip.dataset.q || "";
     runQuery(els.queryInput.value);
     els.queryInput.value = "";
