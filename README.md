@@ -69,6 +69,19 @@ uv sync --group dev
 uv run pytest -v
 ```
 
+## 合成黄金评测集与自动化评测（Eval）
+
+项目内置自动化评测流水线（`backend/eval/`），支持基于已有文档合成 `(Question, Ground Truth, Context)` 三类题型（事实细节、跨块推理、拒答负样本），并对比评测普通 RAG 与 Agentic RAG 的 `Hit Rate@K`、`MRR`、`Faithfulness`（忠实度）与 `Answer Correctness`（准确度）：
+
+```bash
+cd backend
+# 1. 从数据库合成 20 条黄金评测集（也可加 --pdf-dir <目录> 离线解析本地 PDF）
+uv run python -m eval.build_dataset --max-samples 20
+
+# 2. 对比评测普通 RAG 与 Agentic RAG，生成 eval/eval_report.md
+uv run python -m eval.run_eval --mode both --top-k 5
+```
+
 ## 主要 API 接口
 
 | 方法 | 路径 | 说明 |

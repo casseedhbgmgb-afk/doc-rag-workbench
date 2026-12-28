@@ -7,3 +7,6 @@
 .ruff_cache/
 backend/data/
 backend/practice/
+backend/eval/golden_dataset.jsonl
+backend/eval/eval_results.json
+backend/eval/eval_report.md
